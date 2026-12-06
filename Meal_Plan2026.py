@@ -1,4 +1,5 @@
 import csv
+from fractions import Fraction
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -445,33 +446,118 @@ def view_calendar():
             else:
                 print("  (No meals planned)")
 
+def scale_servings():
+    if not RECIPES_FILE.exists():
+        print(f"\nWb_Recipes.csv not found at: {RECIPES_FILE}. Create a recipe first!")
+        return
+
+    search_name = input("Enter recipe name to scale: ").strip()
+    if not search_name:
+        print("Recipe search cannot be empty.")
+        return
+
+    matched_rows = []
+    with open(RECIPES_FILE, mode="r", newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            if search_name.lower() in row.get("Recipe Name", "").strip().lower():
+                matched_rows.append(row)
+
+    if not matched_rows:
+        print(f"\nRecipe '{search_name}' not found.")
+        return
+
+    # Handle multiple recipe matches
+    recipe_names = sorted(set(row["Recipe Name"] for row in matched_rows))
+    if len(recipe_names) > 1:
+        print("\nMatching recipes:")
+        for number, name in enumerate(recipe_names, start=1):
+            print(f"{number}. {name}")
+        choice = input("Select recipe number: ").strip()
+        if not choice.isdigit() or not 1 <= int(choice) <= len(recipe_names):
+            print("Invalid selection.")
+            return
+        selected_recipe = recipe_names[int(choice) - 1]
+        matched_rows = [row for row in matched_rows if row["Recipe Name"] == selected_recipe]
+
+    first = matched_rows[0]
+    try:
+        orig_servings = float(first["Servings"])
+    except (ValueError, TypeError):
+        print(f"Cannot scale: Original servings ('{first.get('Servings')}') is not a valid number.")
+        return
+
+    target_input = input(f"Current servings: {orig_servings:g}. Enter desired servings: ").strip()
+    try:
+        new_servings = float(target_input)
+        if new_servings <= 0:
+            raise ValueError
+    except ValueError:
+        print("Please enter a valid number greater than 0.")
+        return
+
+    scale_factor = new_servings / orig_servings
+
+    print(f"\n=== {first['Recipe Name']} (Scaled to {new_servings:g} servings) ===")
+    print(f"Type: {first['Type']} | Prep: {first['Prep Time']} | Cook: {first['Cook Time']}")
+    print("\nScaled Ingredients:")
+
+    for row in matched_rows:
+        ingr = row.get("Ingredient", "").strip()
+        if not ingr:
+            continue
+        amt_str = row.get("Amount", "").strip()
+        meas = row.get("Measurement", "").strip()
+
+        try:
+            # Handles whole numbers, decimals, fractions ("1/2"), and mixed numbers ("1 1/2")
+            orig_amt = float(sum(Fraction(part) for part in amt_str.split()))
+            scaled_amt = orig_amt * scale_factor
+            # Format cleanly (removes trailing .0 on whole numbers)
+            formatted_amt = f"{scaled_amt:.2f}".rstrip("0").rstrip(".")
+        except (ValueError, ZeroDivisionError):
+            # Fallback if amount is text like "to taste" or "pinch"
+            formatted_amt = amt_str
+
+        item = " ".join(f"{formatted_amt} {meas} {ingr}".split())
+        print(f"- {item}")
+
+    print("\nInstructions:")
+    for row in matched_rows:
+        step = row.get("Instruction", "").strip()
+        if step:
+            print(f"{step}")
+
 
 if __name__ == "__main__":
     while True:
         print("\n=== Recipe & Meal Planner (CSV Version) ===")
         print("1. Read a recipe")
         print("2. Create a new recipe")
-        print("3. Add meals to weekly calendar")
-        print("4. View weekly calendar")
-        print("5. View Grocery list")
-        print("6. Search calendar")
-        print("7. Exit")
-        choice = input("Choose an option (1-7): ").strip()
+        print("3. Scale recipe servings")
+        print("4. Add meals to weekly calendar")
+        print("5. View weekly calendar")
+        print("6. View Grocery list")
+        print("7. Search calendar")
+        print("8. Exit")
 
+        choice = input("Choose an option (1-8): ").strip()
         if choice == "1":
             recipes()
         elif choice == "2":
             create_recipe_prompt()
         elif choice == "3":
-            week_day()
+            scale_servings()
         elif choice == "4":
-            view_calendar()
+            week_day()
         elif choice == "5":
-            view_grocery()
+            view_calendar()
         elif choice == "6":
-            calendar()
+            view_grocery()
         elif choice == "7":
+            calendar()
+        elif choice == "8":
             print("Dine in Harmony!")
             break
         else:
-            print("Invalid option. Please choose 1-7.")
+            print("Invalid option. Please choose 1-8.")
