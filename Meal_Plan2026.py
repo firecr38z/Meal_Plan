@@ -1,11 +1,12 @@
 import csv
-
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
-RECIPES_FILE = BASE_DIR / "Wb_Recipes.csv"
-CALENDAR_FILE = BASE_DIR / "calendar.csv"
+RECIPES_FILE = BASE_DIR / "Recipes" / "Wb_Recipes.csv"
+CALENDAR_FILE = BASE_DIR / "Calendars" / "calendar.csv"
+
+CALENDAR_FILE.parent.mkdir(exist_ok=True)
 
 RECIPE_HEADERS = [
     "Recipe Name",
@@ -259,33 +260,66 @@ def week_day():
         save_to_calendar(selected_day, selected_meal, recipe_name)
 
 
+
 def save_to_calendar(day, meal_type, recipe):
-    needs_header = (
-        not CALENDAR_FILE.exists()
-        or CALENDAR_FILE.stat().st_size == 0
-    )
+    scheduled_meals = {}
 
     try:
-        with open(CALENDAR_FILE, mode="a", newline="",
+        
+        if CALENDAR_FILE.exists():
+            with open(CALENDAR_FILE, mode="r", newline="",
+                      encoding="utf-8-sig") as file:
+
+                reader = csv.DictReader(file)
+
+                for row in reader:
+                    saved_day = row["Day"].strip().title()
+                    saved_meal = row["Meal"].strip().title()
+
+                    
+                    key = (saved_day, saved_meal)
+                    scheduled_meals[key] = row["Recipe"]
+
+        key = (day.strip().title(), meal_type.strip().title())
+
+        # Check whether a meal is being replaced
+        previous_recipe = scheduled_meals.get(key)
+
+        # Add or overwrite the selected meal
+        scheduled_meals[key] = recipe
+
+        # Rewrite the calendar with updated meals
+        with open(CALENDAR_FILE, mode="w", newline="",
                   encoding="utf-8") as file:
+
             writer = csv.writer(file)
+            writer.writerow(["Day", "Meal", "Recipe"])
 
-            if needs_header:
-                writer.writerow(["Day", "Meal", "Recipe"])
+            for (saved_day, saved_meal), saved_recipe in scheduled_meals.items():
+                writer.writerow([
+                    saved_day,
+                    saved_meal,
+                    saved_recipe
+                ])
 
-            writer.writerow([day, meal_type, recipe])
-
-        print(f"Saved: {recipe} for {day} ({meal_type}).")
+        # Display confirmation
+        if previous_recipe is not None:
+            print(f"\nUpdated {day} {meal_type}.")
+            print(f"Previous recipe: {previous_recipe}")
+            print(f"New recipe: {recipe}")
+        else:
+            print(f"\nSaved: {recipe} for {day} ({meal_type}).")
 
     except PermissionError:
         print("Permission denied: Please close calendar.csv in Excel.")
+
 
 def view_grocery():
     
     if not CALENDAR_FILE.exists():
         print("\n calendar.csv not found. Add some meals to your calendar first!")
         return
-
+        #skip add and continue to add known ingredients if no recipe
     if not RECIPES_FILE.exists():
         print("\n Wb_Recipes.csv not found. Create some recipes first!")
         return
